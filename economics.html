@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Экономическая Битва: Средний Уровень</title>
+    <style>
+        :root {
+            --green: #27ae60;
+            --gold: #f1c40f;
+            --dark: #2c3e50;
+            --white: #ffffff;
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: radial-gradient(circle, #2d5a27 0%, #1a3a16 100%);
+            color: #333; overflow: hidden;
+        }
+
+        #start-screen {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.95);
+            display: flex; justify-content: center; align-items: center; z-index: 1000;
+        }
+
+        .rules {
+            background: white; padding: 40px; border-radius: 30px;
+            text-align: center; max-width: 600px; border: 8px solid var(--gold);
+        }
+
+        .btn-start {
+            background: var(--gold); border: none; padding: 15px 40px;
+            font-size: 1.5rem; font-weight: bold; border-radius: 50px;
+            cursor: pointer; transition: 0.3s; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .btn-start:hover { transform: scale(1.1); background: #f39c12; }
+
+        .main-layout {
+            display: none; height: 100vh; padding: 20px;
+            grid-template-columns: 1fr 320px; gap: 20px;
+        }
+
+        .farms-container {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
+        }
+
+        .farm {
+            background: #fffdf2; border: 5px solid var(--gold);
+            border-radius: 25px; padding: 15px; text-align: center;
+        }
+
+        .chicks-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr);
+            gap: 12px; margin-top: 15px;
+        }
+
+        .chick {
+            font-size: 2.2rem; cursor: pointer; background: white;
+            border-radius: 15px; padding: 10px; border: 2px solid #ddd;
+            transition: 0.2s; position: relative;
+        }
+
+        .chick:hover:not(.used) { transform: translateY(-5px); border-color: var(--gold); }
+        .chick.used { opacity: 0.3; cursor: default; }
+
+        .bonus-chick { color: #e67e22; animation: pop 0.6s ease-out; font-weight: bold; }
+
+        .cat-section {
+            background: rgba(0,0,0,0.5); border-radius: 30px;
+            padding: 20px; display: flex; flex-direction: column; align-items: center;
+        }
+
+        .cat-sprite { font-size: 6rem; filter: drop-shadow(0 0 10px #000); margin-bottom: 15px; }
+        
+        .basket {
+            width: 100%; min-height: 300px; background: #4e342e;
+            border-radius: 0 0 40px 40px; border: 6px solid #3e2723;
+            padding: 15px; display: flex; flex-wrap: wrap; align-content: flex-start;
+            gap: 6px; box-shadow: inset 0 10px 20px rgba(0,0,0,0.6);
+        }
+
+        #modal {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.9); z-index: 2000;
+            justify-content: center; align-items: center;
+        }
+
+        .quiz-card {
+            background: white; width: 85%; max-width: 750px;
+            padding: 40px; border-radius: 30px; text-align: center;
+        }
+
+        .timer-bg { width: 100%; height: 14px; background: #eee; border-radius: 7px; margin-bottom: 25px; overflow: hidden;}
+        #timer-bar { height: 100%; background: #c0392b; width: 100%; transition: width 0.1s linear; }
+
+        .options { display: grid; gap: 15px; margin-top: 25px; }
+        .opt {
+            padding: 18px; border: 2px solid #bdc3c7; border-radius: 15px;
+            cursor: pointer; font-size: 1.1rem; font-weight: 600; transition: 0.2s;
+        }
+        .opt:hover { background: #f1c40f; border-color: #f1c40f; }
+
+        @keyframes pop { 0% {transform: scale(0);} 100% {transform: scale(1);} }
+    </style>
+</head>
+<body>
+
+<div id="start-screen">
+    <div class="rules">
+        <h1>🏆 ЭКОНОМИЧЕСКИЙ РИНГ</h1>
+        <p>3 команды куриц по 7 цыплят. <br> На обсуждение дается <b>90 секунд</b>.</p>
+        <p>Правильный ответ на <b>7-й вопрос</b> принесет +1 цыпленка из резерва!</p>
+        <button class="btn-start" onclick="init()">ПОГРУЗИТЬСЯ В ИГРУ</button>
+    </div>
+</div>
+
+<div class="main-layout" id="game">
+    <div class="farms-container" id="farms"></div>
+    <div class="cat-section">
+        <div class="cat-sprite">😾</div>
+        <h3 style="color: white; font-family: sans-serif;">КОРЗИНА КОШКИ</h3>
+        <div class="basket" id="basket"></div>
+    </div>
+</div>
+
+<div id="modal">
+    <div class="quiz-card" id="quiz-ui"></div>
+</div>
+
+<script>
+    const bank = {
+        t0: [
+            { type: 'choice', q: "Какое свойство денег позволяет использовать их для накопления богатства?", opts: ["Мера стоимости", "Средство обращения", "Средство накопления"], a: "Средство накопления" },
+            { type: 'bool', q: "Верно ли, что при росте цен на чай спрос на сахар (как дополняющий товар) обычно падает?", a: "Верно" },
+            { type: 'fortune' },
+            { type: 'choice', q: "К какому фактору производства относится трактор на ферме?", opts: ["Земля", "Труд", "Капитал"], a: "Капитал" },
+            { type: 'choice', q: "Что такое профицит бюджета?", opts: ["Доходы превышают расходы", "Расходы превышают доходы", "Доходы равны расходам"], a: "Доходы превышают расходы" },
+            { type: 'choice', q: "Как называется устойчивое падение общего уровня цен?", opts: ["Дефляция", "Инфляция", "Стагнация"], a: "Дефляция" },
+            { type: 'hard', q: "ЛОВУШКА: Если Центральный Банк повышает ставку рефинансирования, что вероятнее всего произойдет?", opts: ["Кредиты станут дороже, а инфляция замедлится", "Кредиты станут дешевле, а производство вырастет", "Количество денег в экономике резко увеличится"], a: "Кредиты станут дороже, а инфляция замедлится" }
+        ],
+        t1: [
+            { type: 'choice', q: "Как называется разница между выручкой и общими затратами?", opts: ["Прибыль", "Налог", "Активы"], a: "Прибыль" },
+            { type: 'bool', q: "Верно ли, что фрикционная безработица связана с поиском лучшего места работы?", a: "Верно" },
+            { type: 'choice', q: "Как называется ситуация, когда на рынке всего несколько крупных продавцов?", opts: ["Олигополия", "Монополия", "Совершенная конкуренция"], a: "Олигополия" },
+            { type: 'fortune' },
+            { type: 'choice', q: "Что учитывается при расчете ВВП страны?", opts: ["Только конечные товары", "Стоимость сырья", "Перепродажа подержанных авто"], a: "Только конечные товары" },
+            { type: 'choice', q: "Закон спроса гласит: при прочих равных условиях, если цена растет, то...", opts: ["Спрос падает", "Спрос растет", "Спрос не меняется"], a: "Спрос падает" },
+            { type: 'hard', q: "ЛОВУШКА: К чему приведет установление государством цены 'потолка' ниже рыночной?", opts: ["К дефициту товара", "К избытку товара", "К резкому улучшению качества товара"], a: "К дефициту товара" }
+        ],
+        t2: [
+            { type: 'choice', q: "Что из перечисленного является примером переменных затрат предприятия?", opts: ["Оплата сырья", "Аренда помещения", "Проценты по кредиту"], a: "Оплата сырья" },
+            { type: 'bool', q: "Верно ли, что экономические ресурсы безграничны?", a: "Неверно" },
+            { type: 'choice', q: "Как называются товары, спрос на которые растет при росте доходов населения?", opts: ["Нормальные товары", "Товары Гиффена", "Товары-субституты"], a: "Нормальные товары" },
+            { type: 'choice', q: "Кто в рыночной экономике в первую очередь решает, ЧТО производить?", opts: ["Потребители", "Государственный план", "Налоговая служба"], a: "Потребители" },
+            { type: 'fortune' },
+            { type: 'choice', q: "Что является основным источником доходов государственного бюджета?", opts: ["Налоги", "Подарки других стран", "Штрафы"], a: "Налоги" },
+            { type: 'hard', q: "ЛОВУШКА: Какая безработица вызвана научно-техническим прогрессом и изменением спроса на профессии?", opts: ["Структурная", "Циклическая", "Фрикционная"], a: "Структурная" }
+        ]
+    };
+
+    let curTeam, curQ, curEl, timer;
+
+    function init() {
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('game').style.display = 'grid';
+        const teams = ["ЗОЛОТЫЕ", "ПЕСТРЫЕ", "РЫЖИЕ"];
+        const farmBox = document.getElementById('farms');
+
+        teams.forEach((name, i) => {
+            const div = document.createElement('div');
+            div.className = 'farm';
+            div.innerHTML = `<h2>🐔 ${name}</h2><div class="chicks-grid" id="grid-${i}"></div>`;
+            farmBox.appendChild(div);
+            const grid = document.getElementById(`grid-${i}`);
+            for(let j=0; j<7; j++) {
+                const c = document.createElement('div');
+                c.className = 'chick';
+                c.innerHTML = '🐥';
+                c.onclick = () => launch(i, j, c);
+                grid.appendChild(c);
+            }
+        });
+    }
+
+    function launch(tIdx, qIdx, el) {
+        if(el.classList.contains('used')) return;
+        curTeam = tIdx; curQ = qIdx; curEl = el;
+        const q = bank[`t${tIdx}`][qIdx];
+        const ui = document.getElementById('quiz-ui');
+        document.getElementById('modal').style.display = 'flex';
+
+        if(q.type === 'fortune') {
+            ui.innerHTML = `<h2>🔮 КОЛОДЕЦ УДАЧИ</h2><p>Этот раунд решает случай!</p><button class="opt" style="width:100%" onclick="spin()">ВЫТЯНУТЬ ЦЫПЛЕНКА</button>`;
+        } else {
+            ui.innerHTML = `<div class="timer-bg"><div id="timer-bar"></div></div>
+                            <p style="color:#7f8c8d; font-weight:bold">Раунд ${qIdx + 1}</p>
+                            <h2>${q.q}</h2><div class="options" id="opts"></div>`;
+            const opts = q.type === 'bool' ? ["Верно", "Неверно"] : q.opts;
+            opts.forEach(o => {
+                const b = document.createElement('div');
+                b.className = 'opt'; b.innerText = o;
+                b.onclick = () => check(o === (q.a || q.correct));
+                document.getElementById('opts').appendChild(b);
+            });
+            startTimer();
+        }
+    }
+
+    function startTimer() {
+        let left = 90;
+        const bar = document.getElementById('timer-bar');
+        clearInterval(timer);
+        timer = setInterval(() => {
+            left -= 0.1;
+            bar.style.width = (left/90*100) + '%';
+            if(left <= 0) { clearInterval(timer); check(false); }
+        }, 100);
+    }
+
+    function check(win) {
+        clearInterval(timer);
+        document.getElementById('modal').style.display = 'none';
+        curEl.classList.add('used');
+
+        if(win) {
+            curEl.innerHTML = '✅';
+            curEl.style.background = '#d4edda';
+            if(curQ === 6) {
+                setTimeout(() => {
+                    const magic = document.createElement('div');
+                    magic.className = 'chick bonus-chick';
+                    magic.innerHTML = '✨🐣';
+                    document.getElementById(`grid-${curTeam}`).appendChild(magic);
+                }, 400);
+            }
+        } else {
+            curEl.innerHTML = '💀';
+            curEl.style.background = '#f8d7da';
+            const s = document.createElement('span');
+            s.innerHTML = '🐥'; s.style.fontSize = '1.8rem';
+            document.getElementById('basket').appendChild(s);
+        }
+    }
+
+    function spin() {
+        const win = Math.random() > 0.5;
+        document.getElementById('quiz-ui').innerHTML = win ? "<h2>🎉 СПАСЕН!</h2>" : "<h2>🙀 КОШКА ОКАЗАЛАСЬ БЫСТРЕЕ</h2>";
+        setTimeout(() => check(win), 1500);
+    }
+</script>
+</body>
+</html>
